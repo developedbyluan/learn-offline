@@ -8,9 +8,9 @@ Everything is scheduled on the phone with `expo-notifications`. There's no serve
 
 ## What the user sees
 
-In **Settings → Daily reminder**:
+In **Settings → Notifications** (see [settings-notifications.md](settings-notifications.md)):
 
-- **Remind me to practice** turns reminders on.
+- **Practice reminder** turns reminders on. Like every notification switch, it shows **on only when reminders can actually arrive**: turned on here *and* allowed by the phone. While notifications are blocked, it shows off, the time rows are hidden, and a "Notifications are off for this app" notice sits above it. The saved choice comes back once notifications are allowed again.
   - Turning it on asks for notification permission first.
   - If the user says no, the switch stays off and a toast says "Allow notifications to get reminders."
   - If Android won't ask again, a dialog offers **Open settings**, which calls `Linking.openSettings()`.
@@ -98,5 +98,5 @@ Both libraries are native, so a **new development build** is needed.
 - **Event reminders are separate.** The 30-minute reminders for pinned events are on their own channel. See [event-reminders.md](event-reminders.md).
 - **There's no exact alarm.** Google Play restricts `SCHEDULE_EXACT_ALARM`, so a reminder can arrive a few minutes late.
 - **Battery savers can interfere.** Battery savers, some manufacturers' task killers, and force-stopping the app can delay or drop reminders.
-- **Turning notifications off in Android settings.** The switch in the app stays on, but nothing is scheduled. The next app start sees the missing permission and schedules nothing.
+- **Turning notifications off in Android settings.** The switch shows off and the notice appears. When they're allowed again, the app notices as it comes back to the front, and reschedules the reminders straight away.
 - **The small icon is the placeholder logo.** It's the monochrome adaptive icon, and Android only uses its shape.

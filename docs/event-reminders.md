@@ -16,6 +16,14 @@ Like the [practice reminders](practice-reminders.md), it's scheduled on the phon
 
 **Who gets one:** a message counts only when it has a time window and the user has an "I'll be there!" reply on it. That's the same rule as the green button: `attendingReplyIds` in `src/data/pinnedMessages.ts`.
 
+## Turning them off
+
+**Settings → Notifications → Event reminders** is on by default, and is saved in `event-reminder-settings.json`.
+- **Off:** cancels every event reminder. "I'll be there!" then neither schedules one nor asks for permission.
+- **On:** the reminders are rebuilt at once from the last loaded Pinned list.
+
+Like the other notification switches, it shows on only while notifications are allowed (see [settings-notifications.md](settings-notifications.md)).
+
 ## Permission
 
 - **The first tap on "I'll be there!"** asks for notification permission if it hasn't been decided yet. It uses the same prompt as the practice reminders (`requestReminderPermission`).
