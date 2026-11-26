@@ -28,6 +28,7 @@ const ICONS = {
   repeat: { ios: "repeat", material: 0xe040, filled: false }, // repeat
   setPoint: { ios: "smallcircle.filled.circle", material: 0xe837, filled: false }, // radio_button_checked
   subtitles: { ios: "captions.bubble.fill", material: 0xe01c, filled: true }, // closed_caption
+  copy: { ios: "doc.on.doc", material: 0xe14d, filled: false }, // content_copy
   subtitlesOff: { ios: "captions.bubble", material: 0xf1dc, filled: false }, // closed_caption_disabled
 } as const;
 

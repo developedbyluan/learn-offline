@@ -86,7 +86,16 @@ Both use the same Basic credentials as the list.
   - **The button:** it keeps its state.
   - **The toast:** "You're offline. Try again when you're connected." when offline, otherwise "Couldn't send your reply. Try again." or "Couldn't remove your reply. Try again."
   - **A partial remove:** if some of several deletes fail, the reload shows what's left.
-- **Links:** while the button is green, the message's links appear under it as blue pills, labelled "Zoom · 20:30" (`text`, plus ` · note` when there is one). They appear as soon as the button turns green and disappear when the reply is removed.
+- **Links:** while the button is green, each of the message's links appears under it as a row:
+  ```
+  [        Join Zoom Meeting        ] [⧉]
+                at 20:30
+  ```
+  - **The link button** has the same shape as "I'll be there!" (full width, 44 pt, rounded), filled blue with white text: the link's `text`. TalkBack reads it with the note, e.g. "Join Zoom Meeting, at 20:30".
+  - **The copy button** (⧉) next to it copies the URL with `expo-clipboard`, and a toast says "Link copied". It's useful to paste the link into Zoom on a computer.
+  - **The `note`,** when there is one, is centered gray text under the row, not part of the button.
+  - **More than one link:** the rows stack.
+  - **When:** they appear as soon as the button turns green, and disappear when the reply is removed.
   - **Opening:** a tap opens the URL with the phone, in the Zoom app or the browser.
   - **Why not `canOpenURL`:** on Android 11+ it says no for apps not declared in `<queries>`, so it isn't used.
   - **Bad links:** a malformed URL, or one that fails to open, shows "Couldn't open this link."
