@@ -52,7 +52,7 @@ This phone's **Expo push token** is registered with `POST /push-tokens` and remo
 | any other combination | | | not registered: an earlier registration is removed |
 
 **When it runs:**
-- on sign-in, sign-out or an account switch (`NotificationsAuthWatcher` in `_layout.tsx`);
+- on sign-in, sign-out (Settings → Account → Sign out, see [settings-account.md](settings-account.md)) or an account switch (`NotificationsAuthWatcher` in `_layout.tsx`);
 - when the app comes back to the front, since permission may have changed in Android settings;
 - when the token changes (`addPushTokenListener`);
 - after the switch or the card changes.

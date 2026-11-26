@@ -1,7 +1,18 @@
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { UserButton } from "@clerk/expo/native-components";
+import { useClerk, useUser } from "@clerk/expo";
+import { Image } from "expo-image";
+import { router } from "expo-router";
 import Icon from "@/components/Icon";
 import { confirm } from "@/components/feedback/ConfirmDialog";
 import { showToast } from "@/components/feedback/Toast";
@@ -22,10 +33,97 @@ export default function SettingsScreen() {
   return (
     <ScrollView style={globalStyles.container} contentContainerStyle={styles.content}>
       <Text style={globalStyles.title}>Settings</Text>
+      <AccountSection />
       <ReminderSection />
       <EventsSection />
-      <UserButton />
     </ScrollView>
+  );
+}
+
+// Who's signed in, a way into Clerk's profile screen, and Sign out.
+// See docs/settings-account.md.
+function AccountSection() {
+  const { user, isLoaded } = useUser();
+  const { signOut } = useClerk();
+  const [signingOut, setSigningOut] = useState(false);
+
+  const email = user?.primaryEmailAddress?.emailAddress ?? null;
+  const name = user?.fullName?.trim() || email || "Your account";
+  const subtitle = user?.fullName?.trim() ? email : null;
+
+  async function handleSignOut() {
+    const ok = await confirm({
+      title: "Sign out?",
+      message: "Downloaded lessons stay on this phone.",
+      confirmText: "Sign out",
+      destructive: true,
+    });
+    if (!ok) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.replace("/");
+    } catch (err) {
+      console.warn("Couldn't sign out", err);
+      showToast("Couldn't sign out. Please try again.");
+      setSigningOut(false);
+    }
+  }
+
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        Account
+      </Text>
+      <View style={styles.group}>
+        <Pressable
+          onPress={() => router.push("/account")}
+          disabled={!isLoaded || !user}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isLoaded ? ["Account", name, subtitle].filter(Boolean).join(", ") : "Loading account"
+          }
+          accessibilityHint="Opens your account settings"
+          style={({ pressed }) => [styles.row, styles.profileRow, pressed && styles.pressed]}
+        >
+          {user?.imageUrl ? (
+            <Image
+              source={{ uri: user.imageUrl }}
+              style={styles.avatar}
+              contentFit="cover"
+              accessible={false}
+            />
+          ) : (
+            <View style={[styles.avatar, styles.avatarPlaceholder]} />
+          )}
+          <View style={styles.profileText}>
+            <Text style={styles.profileName} numberOfLines={1}>
+              {isLoaded ? name : "Loading…"}
+            </Text>
+            {isLoaded && subtitle ? (
+              <Text style={styles.profileEmail} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
+          <Icon name="chevronRight" size={20} color="#8E8E93" />
+        </Pressable>
+        <Separator />
+        <Pressable
+          onPress={() => void handleSignOut()}
+          disabled={signingOut}
+          accessibilityRole="button"
+          accessibilityState={{ busy: signingOut, disabled: signingOut }}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+        >
+          {signingOut ? (
+            <ActivityIndicator color="#FF3B30" />
+          ) : (
+            <Text style={styles.signOutText}>Sign out</Text>
+          )}
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -318,6 +416,36 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: "#6C6C70",
     marginHorizontal: 4,
+  },
+  profileRow: {
+    minHeight: 64,
+    paddingVertical: 10,
+  },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  },
+  avatarPlaceholder: {
+    backgroundColor: "#D1D1D6",
+  },
+  profileText: {
+    flex: 1,
+    gap: 2,
+  },
+  profileName: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#000000",
+  },
+  profileEmail: {
+    fontSize: 13,
+    color: "#6C6C70",
+  },
+  signOutText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#FF3B30",
   },
   pressed: {
     opacity: 0.6,

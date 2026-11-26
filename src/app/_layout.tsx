@@ -43,6 +43,11 @@ export default function RootLayout() {
             name="player"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
+          {/* Clerk's profile screen, opened from Settings → Account. */}
+          <Stack.Screen
+            name="account"
+            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+          />
           {/* One lesson's listening sessions, opened from the Sessions tab. */}
           <Stack.Screen
             name="sessions/[mediaId]"
