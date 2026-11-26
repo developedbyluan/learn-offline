@@ -18,8 +18,10 @@ import { isOfflineError } from "@/data/networkErrors";
 import {
   ATTENDING_REPLY,
   attendingReplyIds,
+  canJoin,
   deleteReply,
   fetchPinnedMessages,
+  fetchUserRole,
   sendReply,
   visiblePinned,
   type PinnedMessage,
@@ -65,19 +67,43 @@ export default function PinnedScreen() {
   const busyRef = useRef(new Set<number>());
   // The newest list from the server, for a remove that has to wait for a reload.
   const latestMessages = useRef<PinnedMessage[] | null>(null);
+  // The user's membership role, which decides who gets the "I'll be there!" button. Kept
+  // from the last successful lookup for the same user; null while unknown.
+  const [role, setRole] = useState<{ userId: string; role: string } | null>(null);
+  const roleRef = useRef<{ userId: string; role: string } | null>(null);
 
   // Resolves with the fresh list, or null if it failed or a newer load replaced it.
   const load = useCallback(async (uid: string): Promise<PinnedMessage[] | null> => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
+    // The role is looked up alongside; only the list decides success or failure.
+    const rolePromise = fetchUserRole(uid, controller.signal).catch((err: unknown) => {
+      if (!controller.signal.aborted) console.warn("Couldn't load the user's role", err);
+      return null;
+    });
     try {
       const messages = await fetchPinnedMessages(uid, controller.signal);
+      const freshRole = await rolePromise;
       if (controller.signal.aborted) return null;
       latestMessages.current = messages;
       setState({ userId: uid, messages, problem: null, loadedAt: Date.now() });
-      // Reminders 30 minutes before the events this user is going to.
-      void syncEventReminders(uid, attendingEvents(messages, uid));
+      if (freshRole !== null) {
+        roleRef.current = { userId: uid, role: freshRole };
+        setRole(roleRef.current);
+      }
+      const knownRole = roleRef.current?.userId === uid ? roleRef.current.role : null;
+      // Reminders 30 minutes before the events this user is going to and may join. Skipped
+      // while the role is unknown, so a failed lookup never cancels existing reminders.
+      if (knownRole !== null) {
+        void syncEventReminders(
+          uid,
+          attendingEvents(
+            messages.filter((message) => canJoin(message, knownRole)),
+            uid,
+          ),
+        );
+      }
       // Forget local states the server now agrees with.
       setOverrides((previous) => {
         if (!previous || previous.userId !== uid) return previous;
@@ -120,6 +146,8 @@ export default function PinnedScreen() {
   const toggleReply = useCallback(
     async (message: PinnedMessage, replied: boolean) => {
       if (!userId || busyRef.current.has(message.id)) return;
+      const knownRole = roleRef.current?.userId === userId ? roleRef.current.role : null;
+      if (!canJoin(message, knownRole)) return;
       setBusy(message.id, true);
       try {
         if (!replied) {
@@ -214,6 +242,7 @@ export default function PinnedScreen() {
   }
 
   const visible = state.messages ? visiblePinned(state.messages, state.loadedAt) : [];
+  const userRole = role?.userId === userId ? role.role : null;
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />;
 
   return (
@@ -251,6 +280,8 @@ export default function PinnedScreen() {
             replied={replied}
             busy={busyIds.has(message.id)}
             onToggleReply={() => void toggleReply(message, replied)}
+            joinable={canJoin(message, userRole)}
+            roleKnown={userRole !== null}
           />
         );
       })}

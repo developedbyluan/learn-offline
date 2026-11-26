@@ -5,6 +5,7 @@ import {
   bodyLines,
   formatPinnedRange,
   isHappeningNow,
+  rolesLabel,
   type MessageLink,
   type PinnedMessage,
 } from "@/data/pinnedMessages";
@@ -37,11 +38,22 @@ type Props = {
   replied: boolean;
   busy: boolean;
   onToggleReply: () => void;
+  // Whether the user's role is in allowed_roles, and whether the role is known at all.
+  joinable: boolean;
+  roleKnown: boolean;
 };
 
 // One pinned message. Its links show only once the user has said "I'll be there!"
 // (see docs/pinned-messages.md).
-export default function PinnedCard({ message, now, replied, busy, onToggleReply }: Props) {
+export default function PinnedCard({
+  message,
+  now,
+  replied,
+  busy,
+  onToggleReply,
+  joinable,
+  roleKnown,
+}: Props) {
   const range = message.pinnedRange;
   const live = range !== null && isHappeningNow(range, now);
 
@@ -73,7 +85,8 @@ export default function PinnedCard({ message, now, replied, busy, onToggleReply 
         ),
       )}
       {message.displayName ? <Text style={styles.author}>{message.displayName}</Text> : null}
-      {range && (
+      {range && roleKnown && !joinable && <RolesNote roles={message.allowedRoles} />}
+      {range && joinable && (
         <Pressable
           onPress={onToggleReply}
           disabled={busy}
@@ -96,7 +109,7 @@ export default function PinnedCard({ message, now, replied, busy, onToggleReply 
           )}
         </Pressable>
       )}
-      {range && replied && message.links.length > 0 && (
+      {range && joinable && replied && message.links.length > 0 && (
         <View style={styles.linksRow}>
           {message.links.map((link) => (
             <Pressable
@@ -117,6 +130,12 @@ export default function PinnedCard({ message, now, replied, busy, onToggleReply 
       )}
     </View>
   );
+}
+
+// For users whose role can't reply, in place of the "I'll be there!" button.
+function RolesNote({ roles }: { roles: string[] }) {
+  const label = rolesLabel(roles);
+  return <Text style={styles.rolesNote}>{label ? `For ${label} members` : "Not open for replies"}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -191,6 +210,11 @@ const styles = StyleSheet.create({
   },
   replyTextOn: {
     color: "#FFFFFF",
+  },
+  rolesNote: {
+    marginTop: 4,
+    fontSize: 13,
+    color: "#6C6C70",
   },
   linksRow: {
     marginTop: 4,

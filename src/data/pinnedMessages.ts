@@ -32,6 +32,8 @@ export type PinnedMessage = {
   pinnedRange: PinnedRange | null;
   createdAt: number;
   replies: MessageReply[];
+  // Roles that can reply (e.g. ["vvip"]). Others get a partial copy and no button.
+  allowedRoles: string[];
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -88,6 +90,9 @@ function parseMessage(value: unknown): PinnedMessage | null {
     createdAt: num(value.created_at) ?? 0,
     replies: Array.isArray(value.replies)
       ? value.replies.map(parseReply).filter((reply): reply is MessageReply => reply !== null)
+      : [],
+    allowedRoles: Array.isArray(value.allowed_roles)
+      ? value.allowed_roles.filter((role): role is string => typeof role === "string")
       : [],
   };
 }
@@ -210,4 +215,46 @@ export function bodyLines(body: string) {
 // A short title for the message, e.g. for a notification: its first line, without "#".
 export function messageTitle(body: string) {
   return bodyLines(body)[0]?.text ?? "Pinned event";
+}
+
+// The user's membership role (standard, premium, vip, vvip), from the worker's users table.
+export async function fetchUserRole(userId: string, signal?: AbortSignal): Promise<string> {
+  const res = await fetch(`${COMMONVOCAB_BASE_URL}/users/${encodeURIComponent(userId)}`, {
+    headers: { Authorization: commonvocabAuthHeader(), Accept: "application/json" },
+    signal,
+  });
+  if (!res.ok) throw new Error(`User role request failed: HTTP ${res.status}`);
+  const data = (await res.json()) as { role?: unknown } | null;
+  if (typeof data?.role !== "string") throw new Error("User role missing from response");
+  return data.role;
+}
+
+// Whether the user may reply "I'll be there!". Unknown role: no.
+export function canJoin(message: PinnedMessage, role: string | null): boolean {
+  return role !== null && message.allowedRoles.includes(role);
+}
+
+// Tier order, lowest first, with the names shown to users.
+const ROLE_NAMES: Record<string, string> = {
+  standard: "Standard",
+  premium: "Premium",
+  vip: "VIP",
+  vvip: "VVIP",
+};
+const ROLE_ORDER = Object.keys(ROLE_NAMES);
+
+// "VVIP", "VIP and VVIP", "Premium, VIP and VVIP": every role in tier order, unknown roles
+// last, no duplicates. Null when there are none.
+export function rolesLabel(roles: string[]): string | null {
+  const unique = [...new Set(roles)];
+  const rank = (role: string) => {
+    const index = ROLE_ORDER.indexOf(role);
+    return index === -1 ? ROLE_ORDER.length : index;
+  };
+  const names = unique
+    .sort((a, b) => rank(a) - rank(b))
+    .map((role) => ROLE_NAMES[role] ?? role);
+  if (names.length === 0) return null;
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
