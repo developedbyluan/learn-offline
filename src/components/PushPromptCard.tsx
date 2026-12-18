@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import Icon from "@/components/Icon";
+import { useNotificationPermission } from "@/notifications/permission";
 import { dismissPushCard, turnOnPush, usePushState } from "@/notifications/push";
 
 // On the Pinned tab: offers new-event notifications until they're on or the card is closed.
 // Shown only when the switch is on but the phone hasn't allowed notifications.
 export default function PushPromptCard() {
-  const { enabled, cardDismissed, permissionGranted } = usePushState();
+  const { enabled, cardDismissed } = usePushState();
+  const permission = useNotificationPermission();
   const [asking, setAsking] = useState(false);
-  if (!enabled || cardDismissed || permissionGranted !== false) return null;
+  if (!enabled || cardDismissed || permission === null || permission.granted) return null;
 
   return (
     <View style={styles.card} accessibilityRole="summary">

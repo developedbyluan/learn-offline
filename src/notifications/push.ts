@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { AppState, Linking, Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { File, Paths } from "expo-file-system";
-import { confirm } from "@/components/feedback/ConfirmDialog";
 import { showToast } from "@/components/feedback/Toast";
 import { COMMONVOCAB_BASE_URL, commonvocabAuthHeader } from "@/data/api";
-import { requestReminderPermission } from "@/notifications/reminders";
+import { askToTurnOn, refreshPermission } from "@/notifications/permission";
 
 // Server push for new pinned events: this phone's Expo push token is registered with the
 // commonvocab worker, which sends a push through Expo when a message is pinned.
@@ -29,10 +28,8 @@ type PushSettings = {
   registered: Registration | null;
 };
 
-export type PushState = PushSettings & {
-  // Notification permission, once checked (null until then). Not saved.
-  permissionGranted: boolean | null;
-};
+// Notification permission lives in permission.ts, shared with the other settings.
+export type PushState = PushSettings;
 
 const DEFAULTS: PushSettings = { enabled: true, cardDismissed: false, registered: null };
 
@@ -65,7 +62,7 @@ function getState(): PushState {
   } catch {
     // Use the defaults.
   }
-  state = { ...saved, permissionGranted: null };
+  state = saved;
   return state;
 }
 
@@ -142,13 +139,10 @@ let currentUserId: string | null | undefined;
 let queue: Promise<void> = Promise.resolve();
 
 async function sync(userId: string | null) {
-  const permission = await Notifications.getPermissionsAsync();
-  if (getState().permissionGranted !== permission.granted) {
-    update({ permissionGranted: permission.granted });
-  }
+  const permission = await refreshPermission();
   const { enabled, registered } = getState();
 
-  if (!userId || !enabled || !permission.granted) {
+  if (!userId || !enabled || !permission?.granted) {
     if (registered) {
       await deleteToken(registered);
       update({ registered: null });
@@ -206,29 +200,14 @@ export function startPush() {
 export async function turnOnPush(): Promise<boolean> {
   try {
     await ensureNewEventsChannel();
-    const permission = await requestReminderPermission();
-    if (permission === "granted") {
-      update({ enabled: true, permissionGranted: true });
-      void syncPush();
-      showToast("You'll be notified about new events.");
-      return true;
-    }
-    if (permission === "denied") {
-      showToast("Allow notifications to hear about new events.");
-      return false;
-    }
-    const openSettings = await confirm({
-      title: "Notifications are off for this app",
-      message: "To hear about new events, allow notifications in your phone's settings.",
-      confirmText: "Open settings",
-    });
-    if (openSettings) void Linking.openSettings();
-    return false;
   } catch (err) {
-    console.warn("Couldn't turn on push", err);
-    showToast("Couldn't turn on notifications. Please try again.");
-    return false;
+    console.warn("Couldn't create the new events channel", err);
   }
+  if (!(await askToTurnOn("hear about new events"))) return false;
+  update({ enabled: true });
+  void syncPush();
+  showToast("You'll be notified about new events.");
+  return true;
 }
 
 // The Settings switch turned off: this phone is unregistered from the worker.

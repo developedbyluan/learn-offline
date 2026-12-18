@@ -1,11 +1,13 @@
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import Icon from "@/components/Icon";
 import { showToast } from "@/components/feedback/Toast";
 import {
   ATTENDING_REPLY,
   bodyLines,
   formatPinnedRange,
   isHappeningNow,
-  type MessageLink,
+  rolesLabel,
   type PinnedMessage,
 } from "@/data/pinnedMessages";
 
@@ -28,7 +30,6 @@ function openLink(url: string) {
   });
 }
 
-const linkLabel = (link: MessageLink) => (link.note ? `${link.text} · ${link.note}` : link.text);
 
 type Props = {
   message: PinnedMessage;
@@ -37,11 +38,22 @@ type Props = {
   replied: boolean;
   busy: boolean;
   onToggleReply: () => void;
+  // Whether the user's role is in allowed_roles, and whether the role is known at all.
+  joinable: boolean;
+  roleKnown: boolean;
 };
 
 // One pinned message. Its links show only once the user has said "I'll be there!"
 // (see docs/pinned-messages.md).
-export default function PinnedCard({ message, now, replied, busy, onToggleReply }: Props) {
+export default function PinnedCard({
+  message,
+  now,
+  replied,
+  busy,
+  onToggleReply,
+  joinable,
+  roleKnown,
+}: Props) {
   const range = message.pinnedRange;
   const live = range !== null && isHappeningNow(range, now);
 
@@ -73,7 +85,8 @@ export default function PinnedCard({ message, now, replied, busy, onToggleReply 
         ),
       )}
       {message.displayName ? <Text style={styles.author}>{message.displayName}</Text> : null}
-      {range && (
+      {range && roleKnown && !joinable && <RolesNote roles={message.allowedRoles} />}
+      {range && joinable && (
         <Pressable
           onPress={onToggleReply}
           disabled={busy}
@@ -96,27 +109,62 @@ export default function PinnedCard({ message, now, replied, busy, onToggleReply 
           )}
         </Pressable>
       )}
-      {range && replied && message.links.length > 0 && (
+      {range && joinable && replied && message.links.length > 0 && (
         <View style={styles.linksRow}>
           {message.links.map((link) => (
-            <Pressable
-              key={link.id}
-              onPress={() => openLink(link.url)}
-              hitSlop={4}
-              accessibilityRole="link"
-              accessibilityLabel={link.note ? `${link.text}, ${link.note}` : link.text}
-              accessibilityHint="Opens the link"
-              style={({ pressed }) => [styles.linkPill, pressed && styles.pressed]}
-            >
-              <Text style={styles.linkText} numberOfLines={1}>
-                {linkLabel(link)}
-              </Text>
-            </Pressable>
+            // A full-width button like "I'll be there!", a copy button next to it, and the
+            // link's note (e.g. "at 20:30") under them.
+            <View key={link.id} style={styles.link}>
+              <View style={styles.linkRow}>
+                <Pressable
+                  onPress={() => openLink(link.url)}
+                  accessibilityRole="link"
+                  accessibilityLabel={link.note ? `${link.text}, ${link.note}` : link.text}
+                  accessibilityHint="Opens the link"
+                  style={({ pressed }) => [styles.linkButton, pressed && styles.pressed]}
+                >
+                  <Text style={styles.linkText} numberOfLines={1}>
+                    {link.text}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void copyLink(link.url)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Copy link: ${link.text}`}
+                  style={({ pressed }) => [styles.copyButton, pressed && styles.pressed]}
+                >
+                  <Icon name="copy" size={22} color="#0A84FF" />
+                </Pressable>
+              </View>
+              {link.note ? (
+                // Already read as part of the button's label.
+                <Text style={styles.linkNote} importantForAccessibility="no">
+                  {link.note}
+                </Text>
+              ) : null}
+            </View>
           ))}
         </View>
       )}
     </View>
   );
+}
+
+// For users whose role can't reply, in place of the "I'll be there!" button.
+function RolesNote({ roles }: { roles: string[] }) {
+  const label = rolesLabel(roles);
+  return <Text style={styles.rolesNote}>{label ? `For ${label} members` : "Not open for replies"}</Text>;
+}
+
+// Copies a link's URL, e.g. to paste into Zoom on a computer.
+async function copyLink(url: string) {
+  try {
+    await Clipboard.setStringAsync(url);
+    showToast("Link copied");
+  } catch (err) {
+    console.warn("Couldn't copy link", err);
+    showToast("Couldn't copy the link.");
+  }
 }
 
 const styles = StyleSheet.create({
@@ -192,24 +240,51 @@ const styles = StyleSheet.create({
   replyTextOn: {
     color: "#FFFFFF",
   },
+  rolesNote: {
+    marginTop: 4,
+    fontSize: 13,
+    color: "#6C6C70",
+  },
   linksRow: {
     marginTop: 4,
+    gap: 12,
+  },
+  link: {
+    gap: 4,
+  },
+  linkRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
   },
-  linkPill: {
-    minHeight: 36,
-    maxWidth: "100%",
+  // Same shape as the "I'll be there!" button, filled blue.
+  linkButton: {
+    flex: 1,
+    height: 44,
     paddingHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 12,
     backgroundColor: "#0A84FF",
+    alignItems: "center",
     justifyContent: "center",
   },
   linkText: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: "600",
     color: "#FFFFFF",
+  },
+  copyButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: "#0A84FF",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  linkNote: {
+    fontSize: 13,
+    color: "#6C6C70",
+    textAlign: "center",
   },
   pressed: {
     opacity: 0.6,

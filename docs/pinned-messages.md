@@ -24,9 +24,12 @@ Authorization: Basic <EXPO_PUBLIC_COMMONVOCAB_API_USER:EXPO_PUBLIC_COMMONVOCAB_A
 | `pin_rank` | the order: lowest first, unranked last, then newest `created_at` |
 | `pinned_range` `{start, end}` | the time label, the **Now** tag, and hiding ended messages |
 | `links` `[{id, text, url, note}]` | link pills, shown only after "I'll be there!" (see [Replying](#replying)) |
+| `allowed_roles` `["vvip"]` | who can reply "I'll be there!": the button shows only if the user's role is in it (see [Replying](#replying)) |
 | `replies` `[{id, user_id, body}]` | the user's own "I'll be there!" replies, for the reply button (see [Replying](#replying)). Replies aren't listed. |
 
-Replies come from `include=replies`. Other fields (`allowed_roles`, `secret`, `tags`, …) are ignored.
+Replies come from `include=replies`.
+
+**The user's role** comes from the worker too: `GET /users/{clerk_user_id}` returns `{ id, display_name, role, created_at }`, where `role` is `standard`, `premium`, `vip` or `vvip`. It's fetched alongside the list on every load. Roles are kept in the worker's `users` table, not in Clerk. Other fields (`allowed_roles`, `secret`, `tags`, …) are ignored.
 
 ## What the user sees
 
@@ -47,7 +50,22 @@ Replies come from `include=replies`. Other fields (`allowed_roles`, `secret`, `t
 
 ## Replying
 
-A message with a time window (`pinned_range`) has an **"I'll be there!"** toggle under its text.
+A message with a time window (`pinned_range`) has an **"I'll be there!"** toggle under its text, but **only for users whose role is in `allowed_roles`**. The worker sends other users a partial copy (body cut to 40 characters, links without URLs) and rejects their replies, so the app doesn't offer the button:
+
+| User's role | Under the title |
+| --- | --- |
+| in `allowed_roles` | the toggle, and links once it's on |
+| not in `allowed_roles` | a gray note: "For VVIP members" |
+| not known yet, or the lookup failed | nothing |
+
+**How the note names the roles:**
+- **Order:** every allowed role, in tier order (Standard → Premium → VIP → VVIP), whatever their order in the data. Duplicates are removed, and unknown roles come last as written.
+- **Examples:** "For VIP and VVIP members", "For Premium, VIP and VVIP members", "For Premium and VVIP members".
+- **An empty list** shows "Not open for replies".
+
+**Event reminders** are only scheduled for events the user can join. While the role is unknown, the reminder sync is skipped, so a failed lookup never cancels existing reminders.
+
+**Limitation:** the worker also lets the **chat owner** reply to anything. The app doesn't know the owner's id (it's a worker secret), so an owner whose own role isn't in a message's `allowed_roles` would see the note instead of the button.
 
 ```
 POST   /messages/{message_id}/replies      {"user_id": "<clerk id>", "body": "I'll be there!"}
@@ -68,7 +86,16 @@ Both use the same Basic credentials as the list.
   - **The button:** it keeps its state.
   - **The toast:** "You're offline. Try again when you're connected." when offline, otherwise "Couldn't send your reply. Try again." or "Couldn't remove your reply. Try again."
   - **A partial remove:** if some of several deletes fail, the reload shows what's left.
-- **Links:** while the button is green, the message's links appear under it as blue pills, labelled "Zoom · 20:30" (`text`, plus ` · note` when there is one). They appear as soon as the button turns green and disappear when the reply is removed.
+- **Links:** while the button is green, each of the message's links appears under it as a row:
+  ```
+  [        Join Zoom Meeting        ] [⧉]
+                at 20:30
+  ```
+  - **The link button** has the same shape as "I'll be there!" (full width, 44 pt, rounded), filled blue with white text: the link's `text`. TalkBack reads it with the note, e.g. "Join Zoom Meeting, at 20:30".
+  - **The copy button** (⧉) next to it copies the URL with `expo-clipboard`, and a toast says "Link copied". It's useful to paste the link into Zoom on a computer.
+  - **The `note`,** when there is one, is centered gray text under the row, not part of the button.
+  - **More than one link:** the rows stack.
+  - **When:** they appear as soon as the button turns green, and disappear when the reply is removed.
   - **Opening:** a tap opens the URL with the phone, in the Zoom app or the browser.
   - **Why not `canOpenURL`:** on Android 11+ it says no for apps not declared in `<queries>`, so it isn't used.
   - **Bad links:** a malformed URL, or one that fails to open, shows "Couldn't open this link."

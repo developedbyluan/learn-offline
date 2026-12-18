@@ -7,8 +7,12 @@ import { StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DialogHost } from "@/components/feedback/ConfirmDialog";
 import { ToastHost } from "@/components/feedback/Toast";
-import { startReminders } from "@/notifications/reminders";
-import { cancelOtherUsersReminders } from "@/notifications/eventReminders";
+import { startReminders, syncReminders } from "@/notifications/reminders";
+import {
+  cancelOtherUsersReminders,
+  resyncEventReminders,
+} from "@/notifications/eventReminders";
+import { onPermissionGranted, startPermissionWatch } from "@/notifications/permission";
 import { startPush, syncPush } from "@/notifications/push";
 import { useNotificationTaps } from "@/notifications/taps";
 
@@ -21,8 +25,15 @@ if (!publishableKey) {
 export default function RootLayout() {
   // Keeps the daily practice reminders in line with the settings.
   useEffect(() => {
+    startPermissionWatch();
     startReminders();
     startPush();
+    // Notifications allowed again (e.g. in Android settings): set everything up again.
+    return onPermissionGranted(() => {
+      void syncReminders();
+      void resyncEventReminders();
+      void syncPush();
+    });
   }, []);
   // Tapping an event reminder or a new-event push opens the Pinned tab.
   useNotificationTaps();
@@ -41,6 +52,11 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false }}>
           <Stack.Screen
             name="player"
+            options={{ presentation: "modal", animation: "slide_from_bottom" }}
+          />
+          {/* Clerk's profile screen, opened from Settings → Account. */}
+          <Stack.Screen
+            name="account"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
           {/* One lesson's listening sessions, opened from the Sessions tab. */}
