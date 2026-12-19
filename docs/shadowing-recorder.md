@@ -12,7 +12,13 @@ The grey menu row has **Favorites, Text size, Range, Record, Recordings**.
 | **Stop** (red ■) | Shown while recording. Works at any time; the lesson keeps playing. |
 | **Recordings** | Shows "Recordings (n)" when this lesson has some. The list itself comes in a later change, so the button is greyed out for now. |
 
-While recording, a small mirrored selfie preview (112 × 150) with a red dot and the time sits at the top right, under the title.
+While recording, a small mirrored selfie preview (112 × 150) with a red dot and the time floats over the player, like the iOS app's `FloatingSelfie`:
+- **Drag it** (after moving 8 pt) and on release it springs to the nearest of the four corners.
+- **Tap it** to shrink it to a pill (86 × 32) with only the red dot and the time; tap again to show the camera.
+- **Insets:** 64 pt from the top and 244 pt from the bottom (above the seek bar, Play and the menu), measured from the safe area, and 12 pt from the sides.
+- **Remembered:** the corner and the shrunk state are saved in `selfie-preview.json` (default: top right, not shrunk).
+- **TalkBack:** double-tap shrinks or shows it; the actions "Move to top left", "Move to top right", "Move to bottom left" and "Move to bottom right" move it.
+- **Never interrupts the recording:** the camera view keeps the same size and props the whole time. Shrinking moves the camera picture off the screen instead of hiding it, because Android's camera preview ignores transparency and rounded clipping.
 
 **A recording stops and is saved when:** Stop is tapped, fullscreen video opens, the player closes, the app goes to the background (also when the screen locks), or it reaches **30 minutes**.
 
@@ -45,7 +51,8 @@ While recording, a small mirrored selfie preview (112 × 150) with a red dot and
 | --- | --- |
 | `src/recording/useShadowRecorder.ts` | The recorder: phases (idle, starting, recording, stopping), permissions, start, stop, saving |
 | `src/data/shadowRecordings.ts` | The recordings folder: new file names, list, count, delete, delete all |
-| `src/components/player/SelfiePreview.tsx` | The camera preview with the red dot and timer |
+| `src/components/player/SelfiePreview.tsx` | The floating camera preview with the red dot and timer: drag, snap, shrink |
+| `src/data/selfiePreviewSettings.ts` | The saved corner and shrunk state |
 | `src/components/player/PlayerLayout.tsx` | The Record / Stop and Recordings buttons, and when recording stops |
 | `src/native/audioRoute.ts`, `modules/audio-route/` | The headphones check |
 | `app.json` | The `expo-camera` plugin with the permission texts |
