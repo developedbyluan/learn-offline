@@ -30,11 +30,6 @@ import {
   requestNotificationPermission,
   useNotificationPermission,
 } from "@/notifications/permission";
-import { turnOffPush, turnOnPush, usePushState } from "@/notifications/push";
-import {
-  setEventRemindersEnabled,
-  useEventRemindersEnabled,
-} from "@/notifications/eventReminders";
 import { globalStyles } from "@/styles/global";
 
 export default function SettingsScreen() {
@@ -160,9 +155,9 @@ function pickTime(initial: ReminderTime): Promise<ReminderTime | null> {
   });
 }
 
-// Every notification setting in one place. A switch is on only when its notifications
-// can actually arrive: turned on here and allowed by the phone. See
-// docs/settings-notifications.md.
+// The "Notifications are off" notice and the daily practice reminder, like the iOS app's
+// NotificationsSection. The switch is on only when reminders can actually arrive: turned
+// on here and allowed by the phone. See docs/settings-notifications.md.
 function NotificationsSection() {
   const permission = useNotificationPermission();
   // Before the first check, assume allowed so switches don't flicker off.
@@ -175,7 +170,6 @@ function NotificationsSection() {
       </Text>
       {permission && !permission.granted && <PermissionNotice canAsk={permission.canAskAgain} />}
       <PracticeGroup granted={granted} />
-      <EventsGroup granted={granted} />
     </View>
   );
 }
@@ -206,7 +200,7 @@ function PermissionNotice({ canAsk }: { canAsk: boolean }) {
       <View style={styles.noticeText}>
         <Text style={styles.noticeTitle}>Notifications are off for this app</Text>
         <Text style={styles.noticeBody}>
-          {"Practice reminders, event reminders and new events can't reach you."}
+          {"Practice reminders can't reach you."}
         </Text>
       </View>
       <Pressable
@@ -218,7 +212,7 @@ function PermissionNotice({ canAsk }: { canAsk: boolean }) {
         {asking ? (
           <ActivityIndicator color="#FFFFFF" />
         ) : (
-          <Text style={styles.noticeButtonText}>{canAsk ? "Turn on" : "Open settings"}</Text>
+          <Text style={styles.noticeButtonText}>{canAsk ? "Turn on" : "Open Settings"}</Text>
         )}
       </Pressable>
     </View>
@@ -240,7 +234,7 @@ function PracticeGroup({ granted }: { granted: boolean }) {
     }
     setAsking(true);
     try {
-      if (await askToTurnOn("get daily reminders")) updateReminderSettings({ enabled: true });
+      if (await askToTurnOn("get reminders")) updateReminderSettings({ enabled: true });
     } finally {
       setAsking(false);
     }
@@ -263,15 +257,16 @@ function PracticeGroup({ granted }: { granted: boolean }) {
     });
   }
 
-  async function addTime() {
+  // Adds the next free hour after the last time; tap it to change it.
+  function addTime() {
     const last = fixedTimes[fixedTimes.length - 1] ?? DEFAULT_REMINDER_TIME;
-    const picked = await pickTime({ hour: (last.hour + 1) % 24, minute: last.minute });
-    if (!picked) return;
-    if (fixedTimes.some((time) => sameTime(time, picked))) {
-      showToast(`You already have a reminder at ${formatTime(picked)}.`);
-      return;
+    for (let step = 1; step <= 24; step++) {
+      const next = { hour: (last.hour + step) % 24, minute: last.minute };
+      if (!fixedTimes.some((time) => sameTime(time, next))) {
+        updateReminderSettings({ fixedTimes: [...fixedTimes, next] });
+        return;
+      }
     }
-    updateReminderSettings({ fixedTimes: [...fixedTimes, picked] });
   }
 
   function removeTime(index: number) {
@@ -299,11 +294,14 @@ function PracticeGroup({ granted }: { granted: boolean }) {
                   <Pressable
                     onPress={() => void changeTime(index)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Reminder at ${formatTime(time)}`}
+                    accessibilityLabel={`Reminder ${index + 1}, ${formatTime(time)}`}
                     accessibilityHint="Changes the time"
                     style={({ pressed }) => [styles.timeButton, pressed && styles.pressed]}
                   >
-                    <Text style={styles.timeText}>{formatTime(time)}</Text>
+                    <Text style={styles.rowLabel}>{`Reminder ${index + 1}`}</Text>
+                    <View style={styles.timeChip}>
+                      <Text style={styles.timeText}>{formatTime(time)}</Text>
+                    </View>
                   </Pressable>
                   <Pressable
                     onPress={() => removeTime(index)}
@@ -321,7 +319,7 @@ function PracticeGroup({ granted }: { granted: boolean }) {
               <>
                 <Separator />
                 <Pressable
-                  onPress={() => void addTime()}
+                  onPress={addTime}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.row, pressed && styles.pressed]}
                 >
@@ -348,70 +346,15 @@ function PracticeGroup({ granted }: { granted: boolean }) {
   );
 }
 
-// Event reminders (local, 30 minutes before) and new-event pushes (from the server).
-function EventsGroup({ granted }: { granted: boolean }) {
-  const remindersOn = useEventRemindersEnabled();
-  const push = usePushState();
-  const [asking, setAsking] = useState<"reminders" | "push" | null>(null);
-
-  async function toggleReminders(on: boolean) {
-    if (!on) {
-      setEventRemindersEnabled(false);
-      return;
-    }
-    setAsking("reminders");
-    try {
-      if (await askToTurnOn("get event reminders")) setEventRemindersEnabled(true);
-    } finally {
-      setAsking(null);
-    }
-  }
-
-  async function togglePush(on: boolean) {
-    if (!on) {
-      turnOffPush();
-      return;
-    }
-    setAsking("push");
-    try {
-      await turnOnPush();
-    } finally {
-      setAsking(null);
-    }
-  }
-
-  return (
-    <View style={styles.group}>
-      <SwitchRow
-        label="Event reminders"
-        description="30 minutes before events you're going to"
-        value={remindersOn && granted}
-        disabled={asking !== null}
-        onValueChange={(on) => void toggleReminders(on)}
-      />
-      <Separator />
-      <SwitchRow
-        label="New pinned events"
-        description="When a new event is pinned"
-        value={push.enabled && granted}
-        disabled={asking !== null}
-        onValueChange={(on) => void togglePush(on)}
-      />
-    </View>
-  );
-}
-
 // A whole row that flips a switch: tapping the label works too, and TalkBack reads it as
 // one switch.
 function SwitchRow({
   label,
-  description,
   value,
   disabled,
   onValueChange,
 }: {
   label: string;
-  description?: string;
   value: boolean;
   disabled?: boolean;
   onValueChange: (value: boolean) => void;
@@ -422,14 +365,10 @@ function SwitchRow({
       disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityHint={description}
       accessibilityState={{ checked: value, disabled }}
-      style={({ pressed }) => [styles.row, description && styles.rowTall, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        {description ? <Text style={styles.rowDescription}>{description}</Text> : null}
-      </View>
+      <Text style={[styles.rowText, styles.rowLabel]}>{label}</Text>
       <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
         <Switch value={value} disabled={disabled} />
       </View>
@@ -468,22 +407,12 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
-  rowTall: {
-    minHeight: 64,
-    paddingVertical: 10,
-  },
   rowText: {
     flex: 1,
-    gap: 2,
   },
   rowLabel: {
     fontSize: 16,
     color: "#000000",
-  },
-  rowDescription: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#6C6C70",
   },
   notice: {
     flexDirection: "row",
@@ -523,7 +452,16 @@ const styles = StyleSheet.create({
   timeButton: {
     flex: 1,
     minHeight: 48,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  timeChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#E5E5EA",
   },
   timeText: {
     fontSize: 16,

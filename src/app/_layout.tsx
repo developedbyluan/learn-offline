@@ -1,4 +1,4 @@
-import { ClerkProvider, useAuth } from "@clerk/expo";
+import { ClerkProvider } from "@clerk/expo";
 import { resourceCache } from "@clerk/expo/resource-cache";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { Stack } from "expo-router";
@@ -8,13 +8,8 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DialogHost } from "@/components/feedback/ConfirmDialog";
 import { ToastHost } from "@/components/feedback/Toast";
 import { startReminders, syncReminders } from "@/notifications/reminders";
-import {
-  cancelOtherUsersReminders,
-  resyncEventReminders,
-} from "@/notifications/eventReminders";
 import { onPermissionGranted, startPermissionWatch } from "@/notifications/permission";
-import { startPush, syncPush } from "@/notifications/push";
-import { useNotificationTaps } from "@/notifications/taps";
+import { cleanUpRemovedNotifications } from "@/notifications/removedFeatures";
 
 const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
 
@@ -27,16 +22,12 @@ export default function RootLayout() {
   useEffect(() => {
     startPermissionWatch();
     startReminders();
-    startPush();
-    // Notifications allowed again (e.g. in Android settings): set everything up again.
+    cleanUpRemovedNotifications();
+    // Notifications allowed again (e.g. in Android settings): set the reminders up again.
     return onPermissionGranted(() => {
       void syncReminders();
-      void resyncEventReminders();
-      void syncPush();
     });
   }, []);
-  // Tapping an event reminder or a new-event push opens the Pinned tab.
-  useNotificationTaps();
 
   return (
     // Needed for swipe gestures, e.g. swipe to delete a listening session.
@@ -68,23 +59,9 @@ export default function RootLayout() {
         {/* In-app messages, usable from any screen: showToast() and confirm(). */}
         <ToastHost />
         <DialogHost />
-        <NotificationsAuthWatcher />
       </ClerkProvider>
     </GestureHandlerRootView>
   );
-}
-
-// Notifications belong to the signed-in user. Signing out cancels event reminders and
-// unregisters the phone from new-event pushes; switching accounts moves both to the new
-// account. See docs/event-reminders.md and docs/push-notifications.md.
-function NotificationsAuthWatcher() {
-  const { userId, isLoaded } = useAuth({ treatPendingAsSignedOut: false });
-  useEffect(() => {
-    if (!isLoaded) return;
-    void cancelOtherUsersReminders(userId ?? null);
-    void syncPush(userId ?? null);
-  }, [isLoaded, userId]);
-  return null;
 }
 
 const styles = StyleSheet.create({

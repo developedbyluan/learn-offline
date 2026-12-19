@@ -19,8 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.speakfc.speakfcofflineandroid",
-      "googleServicesFile": "./google-services.json"
+      "package": "com.speakfc.speakfcofflineandroid"
     },
     "web": {
       "output": "static",

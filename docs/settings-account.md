@@ -28,7 +28,6 @@ TalkBack reads the profile row as one button: "Account, {name}, {email}", hint "
 
 **What stays and what goes:**
 - **Stays:** downloads, text size and other settings saved on the phone are kept.
-- **Goes:** event reminders are cancelled, and the phone is unregistered from new-event pushes. `NotificationsAuthWatcher` in `src/app/_layout.tsx` does this on any sign-out (see [event-reminders.md](event-reminders.md) and [push-notifications.md](push-notifications.md)).
 
 ## Files
 

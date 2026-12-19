@@ -3,9 +3,6 @@
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_BASE_URL ?? "https://flucom-api-bun.developedbyluan.workers.dev";
 
-// The commonvocab server (Cloudflare Workers), for pinned messages. See docs/pinned-messages.md.
-export const COMMONVOCAB_BASE_URL = "https://commonvocab.developedbyluan.workers.dev";
-
 // Note: EXPO_PUBLIC_ variables are embedded in the app bundle, so these credentials can be
 // extracted from the app. Fine for internal testing; see docs/play-time-tracking.md.
 function basicAuth(user: string | undefined, pass: string | undefined, names: string): string {
@@ -19,15 +16,6 @@ export function basicAuthHeader(): string {
     process.env.EXPO_PUBLIC_API_USER,
     process.env.EXPO_PUBLIC_API_PASS,
     "EXPO_PUBLIC_API_USER or EXPO_PUBLIC_API_PASS",
-  );
-}
-
-// HTTP Basic auth for the commonvocab server, which has its own credentials.
-export function commonvocabAuthHeader(): string {
-  return basicAuth(
-    process.env.EXPO_PUBLIC_COMMONVOCAB_API_USER,
-    process.env.EXPO_PUBLIC_COMMONVOCAB_API_PASS,
-    "EXPO_PUBLIC_COMMONVOCAB_API_USER or EXPO_PUBLIC_COMMONVOCAB_API_PASS",
   );
 }
 
