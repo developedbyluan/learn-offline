@@ -33,6 +33,10 @@ const ICONS = {
   record: { ios: "record.circle", material: 0xe837, filled: false }, // radio_button_checked
   stopRecording: { ios: "stop.circle.fill", material: 0xef71, filled: true }, // stop_circle
   recordings: { ios: "video", material: 0xe04b, filled: false }, // videocam
+  playCircle: { ios: "play.circle.fill", material: 0xe1c4, filled: true }, // play_circle
+  saveToPhotos: { ios: "square.and.arrow.down", material: 0xf090, filled: false }, // download
+  share: { ios: "square.and.arrow.up", material: 0xe80d, filled: false }, // share
+  hourglass: { ios: "hourglass", material: 0xebff, filled: false }, // hourglass
 } as const;
 
 export type IconName = keyof typeof ICONS;

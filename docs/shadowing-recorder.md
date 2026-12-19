@@ -10,7 +10,7 @@ The grey menu row has **Favorites, Text size, Range, Record, Recordings**.
 | --- | --- |
 | **Record** (gray ◉) | Starts recording. Greyed out while the lesson plays; tapping it then shows "Pause the lesson to start recording.". Record never starts the lesson: pause, tap Record, then tap Play. Disabled while the camera is starting or saving, before the lesson has loaded, and in fullscreen video. |
 | **Stop** (red ■) | Shown while recording. Works at any time; the lesson keeps playing. |
-| **Recordings** | Shows "Recordings (n)" when this lesson has some. The list itself comes in a later change, so the button is greyed out for now. |
+| **Recordings** | Shows "Recordings (n)" when this lesson has some, and opens **My recordings**. Disabled while recording. Opening it pauses the lesson, so it doesn't play over a recording. |
 
 While recording, a small mirrored selfie preview (112 × 150) with a red dot and the time floats over the player, like the iOS app's `FloatingSelfie`:
 - **Drag it** (after moving 8 pt) and on release it springs to the nearest of the four corners.
@@ -21,6 +21,20 @@ While recording, a small mirrored selfie preview (112 × 150) with a red dot and
 - **Never interrupts the recording:** the camera view keeps the same size and props the whole time. Shrinking moves the camera picture off the screen instead of hiding it, because Android's camera preview ignores transparency and rounded clipping.
 
 **A recording stops and is saved when:** Stop is tapped, fullscreen video opens, the player closes, the app goes to the background (also when the screen locks), or it reaches **30 minutes**.
+
+## My recordings
+
+A port of the iOS app's `RecordingsSheet`: a sheet titled **My recordings** with a **Done** button.
+
+- **Rows**, newest first: a blue ▶, the date and time ("Dec 19, 2026, 3:30 PM"), then the length and file size ("01:24 · 12.3 MB").
+- **Tap a row** to watch it full screen (expo-video, with the phone's controls), titled with its date, with **Done**.
+- **Save to Photos** (⬇): asks only for permission to add. On Android 10 and newer that needs no dialog; Android 9 and older asks for storage access. Toasts: "Saved to Photos", "Allow adding to Photos in Settings to save recordings.", "Couldn't save to Photos. Please try again.". The video shows up in Google Photos or the phone's Gallery app.
+- **Share**: the system share sheet with the .mp4.
+- **Swipe left** to delete, after "Delete this recording?" / "It will be removed from this phone. Copies saved to Photos stay there." / Delete / Cancel. TalkBack has a "Delete" action on each row.
+- **Empty:** "No recordings yet" / "Tap Record in the player to film yourself shadowing this lesson.".
+- **Footer:** "Recordings stay on this phone. Swipe left to delete one.".
+- **The length** is read from the file by a small local module, `modules/video-info` (Android only). In a build without it, rows show only the size.
+- **Permissions:** saving only adds to the library, so the app asks for no read access. In `app.json`, the `expo-media-library` plugin has `granularPermissions: []` (no `READ_MEDIA_IMAGES/VIDEO/AUDIO`, which Google Play reviews), and `READ_EXTERNAL_STORAGE` and `READ_MEDIA_VISUAL_USER_SELECTED` are in `android.blockedPermissions`. `WRITE_EXTERNAL_STORAGE` stays for Android 9 and older. The iOS text is "Saves a recording to your Photos when you ask.", as in the iOS app.
 
 ## Messages
 
@@ -55,4 +69,8 @@ While recording, a small mirrored selfie preview (112 × 150) with a red dot and
 | `src/data/selfiePreviewSettings.ts` | The saved corner and shrunk state |
 | `src/components/player/PlayerLayout.tsx` | The Record / Stop and Recordings buttons, and when recording stops |
 | `src/native/audioRoute.ts`, `modules/audio-route/` | The headphones check |
+| `src/app/recordings/[mediaId].tsx` | My recordings |
+| `src/app/recording-player.tsx` | Plays one recording |
+| `src/native/videoInfo.ts`, `modules/video-info/` | A recording's length |
+| `src/components/EmptyState.tsx` | The shared "nothing here" message (icon, title, help) |
 | `app.json` | The `expo-camera` plugin with the permission texts |
