@@ -117,6 +117,17 @@ export function checkpointSession(id: string, seconds: number, endedAt: string) 
   );
 }
 
+const finishedListeners = new Set<() => void>();
+
+// Calls `listener` after each session is finished, e.g. so the Sessions tab can show the new
+// time once the player closes. Returns a function that stops listening.
+export function onSessionFinished(listener: () => void) {
+  finishedListeners.add(listener);
+  return () => {
+    finishedListeners.delete(listener);
+  };
+}
+
 // Ends a session. Under one second of playing, it's thrown away.
 export function finishSession(id: string, seconds: number, endedAt: string) {
   safeWrite("finish a session", (database) => {
@@ -131,6 +142,7 @@ export function finishSession(id: string, seconds: number, endedAt: string) {
       );
     }
   });
+  finishedListeners.forEach((listener) => listener());
 }
 
 export async function deleteSession(id: string): Promise<void> {
