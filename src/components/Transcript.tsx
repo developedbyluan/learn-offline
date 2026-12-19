@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { TranscriptLine } from "@/data/media";
 import type { PlayRange } from "@/hooks/usePlayRange";
@@ -17,8 +17,9 @@ type TranscriptProps = {
 
 // After the user scrolls by hand, wait this long before following the audio again.
 const MANUAL_SCROLL_PAUSE_MS = 4000;
-// Keep the current line this far below the top of the list.
-const SCROLL_TOP_OFFSET = 24;
+// Keep the current line about this far down the visible list, like the iOS app
+// (scrollTo with anchor y = 1/3), so earlier lines show above it.
+const SCROLL_ANCHOR = 1 / 3;
 
 // The line being spoken: the last one that has started. Between lines, the previous
 // line stays highlighted. -1 before the first line starts.
@@ -48,8 +49,71 @@ export function lineInRange(line: TranscriptLine, range: PlayRange) {
 
 // A speaker label is any text ending in a colon, e.g. "Narrator:".
 // "question", "answer" and "" aren't shown.
-function speakerLabel(speaker: string) {
+export function speakerLabel(speaker: string) {
   return speaker.endsWith(":") ? speaker : null;
+}
+
+// For each line, whether its speaker label shows: only when it names someone other than
+// the last label shown (some lessons repeat "Narrator:" on every line). Lines with no
+// speaker ("") continue the same speaker; a question or answer line ends it, so the next
+// label shows again. Same as TranscriptView.labelShown in the iOS app.
+export function labelShown(lines: TranscriptLine[]): boolean[] {
+  let current: string | null = null;
+  return lines.map((line) => {
+    if (line.speaker === "") return false;
+    if (line.speaker === "question" || line.speaker === "answer") {
+      current = null;
+      return false;
+    }
+    const label = speakerLabel(line.speaker);
+    if (!label) return false;
+    const shown = label !== current;
+    current = label;
+    return shown;
+  });
+}
+
+export type BadgeKind = "Q" | "A";
+
+export function badgeFor(speaker: string): BadgeKind | null {
+  return speaker === "question" ? "Q" : speaker === "answer" ? "A" : null;
+}
+
+// The round Q / A badge, shared with the fullscreen subtitles. It grows with the text: the
+// circle is about 1.3× the text size and the letter about 0.7×. Its top margin centres it
+// on the first line of text.
+export function QABadge({
+  kind,
+  fontSize,
+  lineHeight,
+  accessible = true,
+}: {
+  kind: BadgeKind;
+  fontSize: number;
+  lineHeight: number;
+  // False inside a transcript line, which reads "Question, …" as one item.
+  accessible?: boolean;
+}) {
+  const size = Math.round(fontSize * 1.3);
+  return (
+    <View
+      accessible={accessible}
+      accessibilityLabel={accessible ? (kind === "Q" ? "Question" : "Answer") : undefined}
+      importantForAccessibility={accessible ? "yes" : "no-hide-descendants"}
+      style={[
+        styles.badge,
+        kind === "Q" ? styles.badgeQuestion : styles.badgeAnswer,
+        {
+          minWidth: size,
+          height: size,
+          borderRadius: size / 2,
+          marginTop: Math.max(0, Math.round((lineHeight - size) / 2)),
+        },
+      ]}
+    >
+      <Text style={[styles.badgeText, { fontSize: Math.round(fontSize * 0.7) }]}>{kind}</Text>
+    </View>
+  );
 }
 
 export default function Transcript({
@@ -62,27 +126,55 @@ export default function Transcript({
   onLineLongPress,
 }: TranscriptProps) {
   const scrollRef = useRef<ScrollView>(null);
-  const lineYs = useRef<number[]>([]);
+  const lineLayouts = useRef<{ y: number; height: number }[]>([]);
+  const viewHeight = useRef(0);
   const lastManualScroll = useRef(0);
+  // The first scroll to the current line (when a lesson opens part-way through) waits
+  // until that line and the list have been measured.
+  const didInitialScroll = useRef(false);
   const active = activeLineIndex(lines, currentTime);
+  const activeRef = useRef(active);
+  const showsLabel = useMemo(() => labelShown(lines), [lines]);
 
-  const handleLineLayout = useCallback((index: number, y: number) => {
-    lineYs.current[index] = y;
+  // Puts line `index` about a third of the way down the visible list. False if it
+  // hasn't been measured yet.
+  const scrollToLine = useCallback((index: number, animated: boolean) => {
+    const layout = lineLayouts.current[index];
+    if (!layout || viewHeight.current === 0) return false;
+    const y = layout.y + layout.height * SCROLL_ANCHOR - viewHeight.current * SCROLL_ANCHOR;
+    scrollRef.current?.scrollTo({ y: Math.max(0, y), animated });
+    return true;
   }, []);
+
+  const tryInitialScroll = useCallback(() => {
+    if (didInitialScroll.current || activeRef.current < 0) return;
+    didInitialScroll.current = scrollToLine(activeRef.current, false);
+  }, [scrollToLine]);
+
+  const handleLineLayout = useCallback(
+    (index: number, y: number, height: number) => {
+      lineLayouts.current[index] = { y, height };
+      if (index === activeRef.current) tryInitialScroll();
+    },
+    [tryInitialScroll],
+  );
 
   // Follow the audio, unless the user scrolled recently.
   useEffect(() => {
+    activeRef.current = active;
     if (active < 0) return;
     if (Date.now() - lastManualScroll.current < MANUAL_SCROLL_PAUSE_MS) return;
-    const y = lineYs.current[active];
-    if (y === undefined) return;
-    scrollRef.current?.scrollTo({ y: Math.max(0, y - SCROLL_TOP_OFFSET), animated: true });
-  }, [active]);
+    if (scrollToLine(active, true)) didInitialScroll.current = true;
+  }, [active, scrollToLine]);
 
   return (
     <ScrollView
       ref={scrollRef}
       contentContainerStyle={styles.content}
+      onLayout={(event) => {
+        viewHeight.current = event.nativeEvent.layout.height;
+        tryInitialScroll();
+      }}
       onScrollBeginDrag={() => {
         lastManualScroll.current = Date.now();
       }}
@@ -95,6 +187,7 @@ export default function Transcript({
           key={line.id}
           index={index}
           line={line}
+          showsLabel={showsLabel[index]}
           isActive={index === active}
           hidden={isAnswerHidden(line, currentTime)}
           inRange={range !== null && lineInRange(line, range)}
@@ -112,12 +205,13 @@ export default function Transcript({
 type LineProps = {
   index: number;
   line: TranscriptLine;
+  showsLabel: boolean; // the speaker label, unless the same speaker is still talking
   isActive: boolean;
   hidden: boolean; // a blurred answer line
   inRange: boolean; // part of the repeat range
   onSeek: (seconds: number) => void;
   onLongPress?: (index: number) => void;
-  onLineLayout: (index: number, y: number) => void;
+  onLineLayout: (index: number, y: number, height: number) => void;
   fontSize: number;
   lineHeight: number;
 };
@@ -127,6 +221,7 @@ type LineProps = {
 const Line = memo(function Line({
   index,
   line,
+  showsLabel,
   isActive,
   hidden,
   inRange,
@@ -136,16 +231,28 @@ const Line = memo(function Line({
   fontSize,
   lineHeight,
 }: LineProps) {
-  const label = speakerLabel(line.speaker);
+  const label = showsLabel ? speakerLabel(line.speaker) : null;
+  const badge = badgeFor(line.speaker);
   const text = line.target.trim();
+  // Read as one item, like iOS: "Question, What's this?" or "Answer, Hidden answer".
+  const spoken = [
+    label,
+    badge === "Q" ? "Question" : badge === "A" ? "Answer" : null,
+    hidden ? "Hidden answer" : text,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   return (
     <Pressable
       onPress={() => onSeek(line.start)}
       onLongPress={onLongPress ? () => onLongPress(index) : undefined}
-      onLayout={(event) => onLineLayout(index, event.nativeEvent.layout.y)}
+      onLayout={(event) => {
+        const { y, height } = event.nativeEvent.layout;
+        onLineLayout(index, y, height);
+      }}
       accessibilityRole="button"
-      accessibilityLabel={hidden ? "Hidden answer" : undefined}
+      accessibilityLabel={spoken}
       accessibilityHint="Plays from this line"
       accessibilityState={onLongPress ? { selected: inRange } : undefined}
       accessibilityActions={
@@ -157,19 +264,26 @@ const Line = memo(function Line({
       style={({ pressed }) => [styles.line, inRange && styles.lineInRange, pressed && styles.pressed]}
     >
       {label ? <Text style={styles.speaker}>{label}</Text> : null}
-      {hidden ? (
-        <HiddenAnswer text={text} fontSize={fontSize} lineHeight={lineHeight} />
-      ) : (
-        <Text
-          style={[
-            styles.text,
-            { fontSize, lineHeight },
-            isActive && styles.textActive,
-          ]}
-        >
-          {text}
-        </Text>
-      )}
+      <View style={styles.row}>
+        {badge ? (
+          <QABadge kind={badge} fontSize={fontSize} lineHeight={lineHeight} accessible={false} />
+        ) : null}
+        <View style={styles.textBox}>
+          {hidden ? (
+            <HiddenAnswer text={text} fontSize={fontSize} lineHeight={lineHeight} />
+          ) : (
+            <Text
+              style={[
+                styles.text,
+                { fontSize, lineHeight },
+                isActive && styles.textActive,
+              ]}
+            >
+              {text}
+            </Text>
+          )}
+        </View>
+      </View>
     </Pressable>
   );
 });
@@ -240,6 +354,29 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: "#8E8E93",
     marginBottom: 4,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  textBox: {
+    flex: 1,
+  },
+  badge: {
+    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeQuestion: {
+    backgroundColor: "#0A84FF",
+  },
+  badgeAnswer: {
+    backgroundColor: "#34C759",
+  },
+  badgeText: {
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   text: {
     color: "#A1A1A6",
