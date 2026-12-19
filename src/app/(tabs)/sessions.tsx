@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
@@ -8,8 +8,13 @@ import { showToast } from "@/components/feedback/Toast";
 import { loadCachedFavorites } from "@/data/favoritesCache";
 import { isOfflineError } from "@/data/networkErrors";
 import { uploadMessage, uploadSessions } from "@/data/sessionUpload";
-import { getDownloadDetails, getLocalThumbnailUri } from "@/data/mediaDownloads";
-import { getLessonTotals } from "@/data/playTimeDb";
+import { mediaKind } from "@/data/media";
+import {
+  getDownloadDetails,
+  getDownloadedItems,
+  getLocalThumbnailUri,
+} from "@/data/mediaDownloads";
+import { getLessonTotals, onSessionFinished } from "@/data/playTimeDb";
 import { globalStyles } from "@/styles/global";
 import { formatDuration } from "@/utils/formatDuration";
 
@@ -19,7 +24,23 @@ type LessonRow = {
   thumbnail: string | null;
   totalSeconds: number;
   sessionCount: number;
+  // What the player needs, the same params the Home tab sends; null if the lesson's file
+  // isn't on the phone, which hides the Play button.
+  player: PlayerParams | null;
 };
+
+type PlayerParams = {
+  mediaId: string;
+  fileUrl: string;
+  fileJsonId: string;
+  title: string;
+  author: string;
+  thumbnail?: string;
+};
+
+function openPlayer(params: PlayerParams) {
+  router.push({ pathname: "/player", params });
+}
 
 // Listening history: one row per lesson, most listening time first.
 export default function SessionsScreen() {
@@ -40,19 +61,31 @@ export default function SessionsScreen() {
         ]);
         if (isCancelled()) return;
         const byMediaId = new Map((favorites ?? []).map((item) => [item.mediaId, item]));
+        // Lessons whose media file is on the phone; only these get a Play button.
+        const downloaded = new Map(getDownloadedItems().map((item) => [item.mediaId, item]));
         setRows(
           totals.map((total) => {
             const item = byMediaId.get(total.mediaId);
             // A lesson that left the favorites list may still be downloaded.
             const download = item ? null : getDownloadDetails(total.mediaId);
+            const name = item?.fileName || download?.fileName || `Lesson ${total.mediaId}`;
+            const remoteThumbnail = item?.fileThumbnailUrl || download?.thumbnailUrl || null;
+            const file = downloaded.get(total.mediaId);
             return {
               ...total,
-              name: item?.fileName ?? download?.fileName ?? `Lesson ${total.mediaId}`,
-              thumbnail:
-                getLocalThumbnailUri(total.mediaId) ??
-                item?.fileThumbnailUrl ??
-                download?.thumbnailUrl ??
-                null,
+              name,
+              thumbnail: getLocalThumbnailUri(total.mediaId) ?? remoteThumbnail,
+              player:
+                file && mediaKind(file.fileUrl) !== null
+                  ? {
+                      mediaId: String(total.mediaId),
+                      fileUrl: file.fileUrl,
+                      fileJsonId: String(file.fileJsonId),
+                      title: name,
+                      author: item?.fileAuthor ?? file.fileAuthor ?? "",
+                      ...(remoteThumbnail ? { thumbnail: remoteThumbnail } : {}),
+                    }
+                  : null,
             };
           }),
         );
@@ -75,6 +108,9 @@ export default function SessionsScreen() {
       };
     }, [load]),
   );
+
+  // A session is saved when the player closes: reload so the new time shows.
+  useEffect(() => onSessionFinished(() => void load()), [load]);
 
   // Sends the sessions to the server; uploaded ones are deleted from the phone.
   const upload = useCallback(async () => {
@@ -162,6 +198,7 @@ export default function SessionsScreen() {
 
 function LessonRowView({ row }: { row: LessonRow }) {
   const sessions = `${row.sessionCount} ${row.sessionCount === 1 ? "session" : "sessions"}`;
+  const player = row.player;
   return (
     <Pressable
       onPress={() =>
@@ -173,6 +210,11 @@ function LessonRowView({ row }: { row: LessonRow }) {
       accessibilityRole="button"
       accessibilityLabel={`${row.name}, ${formatDuration(row.totalSeconds)}, ${sessions}`}
       accessibilityHint="Shows each session"
+      // TalkBack reads the row as one item; the Play button is offered as an action.
+      accessibilityActions={player ? [{ name: "play", label: "Play" }] : undefined}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === "play" && player) openPlayer(player);
+      }}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       {row.thumbnail ? (
@@ -188,6 +230,19 @@ function LessonRowView({ row }: { row: LessonRow }) {
           <Text style={styles.total}>{formatDuration(row.totalSeconds)}</Text> · {sessions}
         </Text>
       </View>
+      {player ? (
+        // Its own tap opens the player, not the row's sessions.
+        <Pressable
+          onPress={() => openPlayer(player)}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={({ pressed }) => [styles.playTapArea, pressed && styles.pressed]}
+        >
+          <View style={styles.playCircle}>
+            <Icon name="play" size={20} color="#FFFFFF" />
+          </View>
+        </Pressable>
+      ) : null}
       <Icon name="chevronRight" size={22} color="#C7C7CC" />
     </Pressable>
   );
@@ -259,6 +314,21 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.6,
+  },
+  // A 36 pt circle inside a 44 pt tap area, like iOS.
+  playTapArea: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  playCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#0A84FF",
+    alignItems: "center",
+    justifyContent: "center",
   },
   thumbnail: {
     width: 96,

@@ -109,10 +109,11 @@ CREATE TABLE play_sessions (
   - a thumbnail;
   - the lesson name;
   - "**3m 20s** · 4 sessions" (singular "1 session");
-  - a chevron.
+  - a round blue **Play** button (a 36 pt circle in a 44 pt tap area), only when the lesson's media file is on the phone (`getDownloadedItems`). It opens the same player as the Home tab, with the same params. TalkBack offers it as a "Play" action on the row. Like the iOS app;
+  - a chevron. Tapping the rest of the row opens the lesson's sessions.
 - **The header** shows the total across all lessons.
 - **Names and thumbnails** come from the saved favorites list (`loadCachedFavorites`). A lesson that's no longer a favorite shows as "Lesson 191" with a gray placeholder.
-- **It reloads whenever the tab is shown** (`useFocusEffect`), so new sessions and deletions appear.
+- **It reloads whenever the tab is shown** (`useFocusEffect`), so new sessions and deletions appear, and whenever a session is finished (`onSessionFinished` in `playTimeDb.ts`), so closing the player shows the new time.
 - **Empty state:** a clock icon, "No listening yet", and "Play a lesson and your listening time will show up here."
 
 ### Lesson detail: `src/app/sessions/[mediaId].tsx`
