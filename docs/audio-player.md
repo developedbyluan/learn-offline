@@ -13,14 +13,14 @@ From top to bottom:
 | Title | The card's name, centered and bold |
 | Artwork | The saved thumbnail. Falls back to the remote URL, then the bundled fallback image. Full width, 16:9 |
 | Chevron (⌃) | On the right, above the transcript. Hides the artwork to give the transcript more room, and flips to ⌄. Tapping again brings the artwork back |
-| Transcript | Every line's English sentence (`target`, trimmed). Speaker labels ending in a colon, like `Narrator:`, are shown above their line in gray. `question`, `answer` and `""` aren't shown |
+| Transcript | Every line's English sentence (`target`, trimmed). Speaker labels ending in a colon, like `Narrator:`, are shown above their line in gray, but only when the speaker changes: `""` lines continue the same speaker, and a `question` or `answer` line ends it so the next label shows again (`labelShown`, as in iOS). `question` lines get a blue **Q** badge and `answer` lines a green **A** badge (also on blurred answers) |
 | Seek bar | Gray track with a white thumb. Current time on the left, total length on the right |
 | Controls | Back 5 s, Play/Pause (in a gray circle), Forward 5 s |
 | Menu | A small gray row under the controls: a **list** button captioned *Favorites* (back to the favorites list), **Aa** captioned *Text size*, and **Range** (repeat a part of the lesson, see [play-range.md](play-range.md)) |
 
 **How the transcript behaves:**
 - **Highlight:** the line being spoken turns black, and the others stay gray. "Being spoken" means the last line whose `start` has passed, so the highlight stays on the previous line during gaps between lines.
-- **Auto-scroll:** the list scrolls to keep the current line near the top. After you scroll by hand, it waits 4 seconds before following the audio again.
+- **Auto-scroll:** the list scrolls to keep the current line about a third of the way down, like iOS, and opens there when a lesson starts part-way through. After you scroll by hand, it waits 4 seconds before following the audio again.
 - **Tap to seek:** tapping a line jumps the audio to that line's `start`.
 - **Hidden answers:** lines whose `speaker` is `"answer"` are blurred, so the learner can try to answer first. A line is readable only while the playback is inside its time range (`start ≤ time < end`). It is hidden again once the playback moves past it, including after a seek back. Tapping a hidden answer jumps there, which reveals it. Screen readers say "Hidden answer" instead of reading it. Lines with bad timing (`end ≤ start`) stay hidden.
   - **How it looks:** the normal gray text, strongly blurred, so you can see the shape of the words but not read them (`HiddenAnswer` in `Transcript.tsx`). It's the same `Text` at the same size, so revealing doesn't move anything, and auto-scroll stays correct.
