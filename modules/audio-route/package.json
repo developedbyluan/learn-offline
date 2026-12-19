@@ -1,0 +1,6 @@
+{
+  "name": "audio-route",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tells whether headphones are connected (Android). Used by the shadowing recorder."
+}

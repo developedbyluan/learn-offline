@@ -30,6 +30,9 @@ const ICONS = {
   subtitles: { ios: "captions.bubble.fill", material: 0xe01c, filled: true }, // closed_caption
   copy: { ios: "doc.on.doc", material: 0xe14d, filled: false }, // content_copy
   subtitlesOff: { ios: "captions.bubble", material: 0xf1dc, filled: false }, // closed_caption_disabled
+  record: { ios: "record.circle", material: 0xe837, filled: false }, // radio_button_checked
+  stopRecording: { ios: "stop.circle.fill", material: 0xef71, filled: true }, // stop_circle
+  recordings: { ios: "video", material: 0xe04b, filled: false }, // videocam
 } as const;
 
 export type IconName = keyof typeof ICONS;

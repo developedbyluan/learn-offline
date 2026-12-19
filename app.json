@@ -41,9 +41,17 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Records your voice while you shadow a lesson.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Records you while you shadow a lesson. Recordings stay on your phone.",
+          "microphonePermission": "Records your voice while you shadow a lesson.",
+          "recordAudioAndroid": true
         }
       ],
       [

@@ -108,6 +108,7 @@ export default function VideoPlayerScreen({
         onPlay={play}
         onPause={pause}
         onSeek={seek}
+        recordingAllowed={!fullscreen}
       />
       {fullscreen && (
         <VideoFullscreen
