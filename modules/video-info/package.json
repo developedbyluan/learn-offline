@@ -1,0 +1,6 @@
+{
+  "name": "video-info",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reads a local video file's length (Android). Used by the recordings list."
+}

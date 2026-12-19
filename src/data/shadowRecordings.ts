@@ -89,6 +89,15 @@ export function useRecordingCount(mediaId: number): number {
   }, [mediaId, current]);
 }
 
+// This lesson's recordings, newest first; re-renders when one is added or deleted.
+export function useRecordings(mediaId: number): ShadowRecording[] {
+  const current = useSyncExternalStore(subscribe, () => version);
+  return useMemo(() => {
+    void current;
+    return listRecordings(mediaId);
+  }, [mediaId, current]);
+}
+
 // A new recording finished saving.
 export function recordingAdded() {
   changed();

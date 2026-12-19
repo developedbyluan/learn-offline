@@ -19,7 +19,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.speakfc.speakfcofflineandroid"
+      "package": "com.speakfc.speakfcofflineandroid",
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ]
     },
     "web": {
       "output": "static",
@@ -68,6 +72,15 @@
         {
           "icon": "./assets/images/android-icon-monochrome.png",
           "color": "#208AEF"
+        }
+      ],
+      "expo-sharing",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "Saves a recording to your Photos when you ask.",
+          "granularPermissions": []
         }
       ]
     ],

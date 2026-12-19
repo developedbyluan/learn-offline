@@ -50,6 +50,21 @@ export default function RootLayout() {
             name="account"
             options={{ presentation: "modal", animation: "slide_from_bottom" }}
           />
+          {/* This lesson's shadowing recordings, opened from the player's Recordings button. */}
+          <Stack.Screen
+            name="recordings/[mediaId]"
+            options={{
+              presentation: "modal",
+              animation: "slide_from_bottom",
+              headerShown: true,
+              title: "My recordings",
+            }}
+          />
+          {/* Plays one recording, opened from "My recordings". */}
+          <Stack.Screen
+            name="recording-player"
+            options={{ presentation: "modal", animation: "slide_from_bottom", headerShown: true }}
+          />
           {/* One lesson's listening sessions, opened from the Sessions tab. */}
           <Stack.Screen
             name="sessions/[mediaId]"

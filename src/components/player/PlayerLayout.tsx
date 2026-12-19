@@ -168,6 +168,12 @@ export default function PlayerLayout({
     void recorder.start();
   }, [recorder, recordWaitsForPause]);
 
+  // "My recordings". The lesson pauses, so it doesn't play over a recording.
+  const openRecordings = useCallback(() => {
+    if (playing) onPause();
+    router.push({ pathname: "/recordings/[mediaId]", params: { mediaId: String(mediaId) } });
+  }, [playing, onPause, mediaId]);
+
   const skip = useCallback(
     (delta: number) => {
       void onSeek(Math.min(duration || 0, Math.max(0, currentTime + delta)));
@@ -340,15 +346,18 @@ export default function PlayerLayout({
             color={recorder.isRecording ? RECORDING_COLOR : undefined}
           />
         </Pressable>
-        {/* The recordings list comes with a later change; until then the button only
-            shows how many there are. */}
         <Pressable
-          disabled
+          onPress={openRecordings}
+          disabled={recorder.isRecording}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel={`My recordings, ${recordingCount}`}
-          accessibilityState={{ disabled: true }}
-          style={[styles.menuButton, styles.disabled]}
+          accessibilityState={{ disabled: recorder.isRecording }}
+          style={({ pressed }) => [
+            styles.menuButton,
+            recorder.isRecording && styles.disabled,
+            pressed && styles.pressed,
+          ]}
         >
           <Icon name="recordings" size={22} color={MENU_ICON_COLOR} />
           <MenuLabel text={recordingCount > 0 ? `Recordings (${recordingCount})` : "Recordings"} />
