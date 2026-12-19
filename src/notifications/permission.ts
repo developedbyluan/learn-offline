@@ -14,7 +14,7 @@ export type NotificationPermission = { granted: boolean; canAskAgain: boolean };
 let current: NotificationPermission | null = null;
 const listeners = new Set<() => void>();
 // Called when permission goes from not granted to granted (e.g. allowed in Android
-// settings), so reminders and push can be set up again.
+// settings), so the reminders can be set up again.
 const grantedListeners = new Set<() => void>();
 
 function set(next: NotificationPermission) {
@@ -68,9 +68,8 @@ export async function requestNotificationPermission() {
   return result;
 }
 
-// The "turn something on" flow shared by Settings and the Pinned card: asks for permission,
-// and if Android won't ask again, offers the phone's settings. `purpose` finishes the
-// sentences, e.g. "get daily reminders".
+// The "turn something on" flow: asks for permission, and if Android won't ask again,
+// offers the phone's Settings. `purpose` finishes the sentences, e.g. "get reminders".
 export async function askToTurnOn(purpose: string): Promise<boolean> {
   try {
     const result = await requestNotificationPermission();
@@ -81,8 +80,8 @@ export async function askToTurnOn(purpose: string): Promise<boolean> {
     }
     const openSettings = await confirm({
       title: "Notifications are off for this app",
-      message: `To ${purpose}, allow notifications in your phone's settings.`,
-      confirmText: "Open settings",
+      message: `To ${purpose}, allow notifications in your phone's Settings.`,
+      confirmText: "Open Settings",
     });
     if (openSettings) void Linking.openSettings();
     return false;
