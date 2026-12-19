@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
@@ -11,6 +11,9 @@ import { usePlaybackPosition } from "@/hooks/usePlaybackPosition";
 import { usePlayTimeTracking } from "@/hooks/usePlayTimeTracking";
 import { useAuth } from "@clerk/expo";
 import { useTranscriptTextSize } from "@/data/transcriptTextSize";
+import { useRecordingCount } from "@/data/shadowRecordings";
+import { useShadowRecorder } from "@/recording/useShadowRecorder";
+import SelfiePreview from "@/components/player/SelfiePreview";
 import {
   extendRange,
   initialRange,
@@ -26,6 +29,10 @@ const END_TOLERANCE_SECONDS = 0.25;
 // Pressing Play this close after a range's End (while paused) plays the range again.
 const RANGE_RESTART_AFTER_SECONDS = 0.5;
 const RANGE_COLOR = "#0A84FF";
+const RECORDING_COLOR = "#FF3B30";
+// The selfie preview sits this far below the top padding (under the title), like iOS.
+const SELFIE_TOP_OFFSET = 40;
+const SELFIE_SIDE_INSET = 12;
 
 type PlayerLayoutProps = {
   mediaId: number;
@@ -40,6 +47,8 @@ type PlayerLayoutProps = {
   onPlay: () => void;
   onPause: () => void;
   onSeek: (seconds: number) => Promise<void> | void;
+  // False while fullscreen video is open: a recording stops, and Record can't start.
+  recordingAllowed?: boolean;
 };
 
 // The player screen's UI, shared by the audio and video players. Each player passes in
@@ -56,8 +65,20 @@ export default function PlayerLayout({
   onPlay,
   onPause,
   onSeek,
+  recordingAllowed = true,
 }: PlayerLayoutProps) {
   const insets = useSafeAreaInsets();
+  // The shadowing recorder: a selfie video while the lesson plays. Not saved: closing the
+  // player stops it.
+  const recorder = useShadowRecorder(mediaId);
+  const recordingCount = useRecordingCount(mediaId);
+  const { stop: stopRecording } = recorder;
+  useEffect(() => {
+    if (!recordingAllowed) stopRecording();
+  }, [recordingAllowed, stopRecording]);
+  // Record waits until the lesson is paused, like iOS. Still tappable, to say why.
+  const recordWaitsForPause = playing && !recorder.isRecording;
+  const recordDisabled = recorder.isBusy || !isLoaded || !recordingAllowed;
   // Opens where the lesson was left off, and remembers the position for next time.
   usePlaybackPosition({ mediaId, currentTime, duration, isLoaded, playing, onSeek });
   // Records this visit as a listening session (only time while playing counts).
@@ -136,6 +157,19 @@ export default function PlayerLayout({
     }
     onPlay();
   }, [playing, range, duration, currentTime, onPlay, onPause, onSeek]);
+
+  // Starts recording (then you press Play), or stops recording (the lesson keeps going).
+  const toggleRecording = useCallback(() => {
+    if (recorder.isRecording) {
+      recorder.stop();
+      return;
+    }
+    if (recordWaitsForPause) {
+      showToast("Pause the lesson to start recording.");
+      return;
+    }
+    void recorder.start();
+  }, [recorder, recordWaitsForPause]);
 
   const skip = useCallback(
     (delta: number) => {
@@ -279,7 +313,66 @@ export default function PlayerLayout({
           <Icon name="repeat" size={22} color={range ? RANGE_COLOR : MENU_ICON_COLOR} />
           <MenuLabel text="Range" color={range ? RANGE_COLOR : undefined} />
         </Pressable>
+        <Pressable
+          onPress={toggleRecording}
+          disabled={recordDisabled}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={recorder.isRecording ? "Stop recording" : "Record yourself"}
+          accessibilityHint={
+            recorder.isRecording
+              ? undefined
+              : recordWaitsForPause
+                ? "Pause the lesson first"
+                : "Films you with the front camera. Then press Play."
+          }
+          accessibilityState={{ disabled: recordDisabled, busy: recorder.isBusy }}
+          style={({ pressed }) => [
+            styles.menuButton,
+            (recordWaitsForPause || recordDisabled) && styles.disabled,
+            pressed && styles.pressed,
+          ]}
+        >
+          <Icon
+            name={recorder.isRecording ? "stopRecording" : "record"}
+            size={22}
+            color={recorder.isRecording ? RECORDING_COLOR : MENU_ICON_COLOR}
+          />
+          <MenuLabel
+            text={recorder.isRecording ? "Stop" : "Record"}
+            color={recorder.isRecording ? RECORDING_COLOR : undefined}
+          />
+        </Pressable>
+        {/* The recordings list comes with a later change; until then the button only
+            shows how many there are. */}
+        <Pressable
+          disabled
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={`My recordings, ${recordingCount}`}
+          accessibilityState={{ disabled: true }}
+          style={[styles.menuButton, styles.disabled]}
+        >
+          <Icon name="recordings" size={22} color={MENU_ICON_COLOR} />
+          <MenuLabel text={recordingCount > 0 ? `Recordings (${recordingCount})` : "Recordings"} />
+        </Pressable>
       </View>
+
+      {recorder.showsCamera && (
+        <View
+          style={[
+            styles.selfie,
+            { top: (Platform.OS === "ios" ? 24 : insets.top + 16) + SELFIE_TOP_OFFSET },
+          ]}
+        >
+          <SelfiePreview
+            cameraRef={recorder.cameraRef}
+            since={recorder.since}
+            onCameraReady={recorder.onCameraReady}
+            onMountError={recorder.onMountError}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -407,13 +500,13 @@ const styles = StyleSheet.create({
   },
   menu: {
     flexDirection: "row",
-    justifyContent: "center",
+    justifyContent: "space-evenly",
     alignItems: "center",
-    gap: 48,
     paddingTop: 12,
+    paddingHorizontal: 8,
   },
   menuButton: {
-    minWidth: 64,
+    minWidth: 56,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 4,
@@ -451,6 +544,10 @@ const styles = StyleSheet.create({
   rangeLabel: {
     fontWeight: "400",
     color: "#8E8E93",
+  },
+  selfie: {
+    position: "absolute",
+    right: SELFIE_SIDE_INSET,
   },
   setPoint: {
     width: 36,
