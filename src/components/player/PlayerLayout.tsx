@@ -30,9 +30,6 @@ const END_TOLERANCE_SECONDS = 0.25;
 const RANGE_RESTART_AFTER_SECONDS = 0.5;
 const RANGE_COLOR = "#0A84FF";
 const RECORDING_COLOR = "#FF3B30";
-// The selfie preview sits this far below the top padding (under the title), like iOS.
-const SELFIE_TOP_OFFSET = 40;
-const SELFIE_SIDE_INSET = 12;
 
 type PlayerLayoutProps = {
   mediaId: number;
@@ -358,20 +355,16 @@ export default function PlayerLayout({
         </Pressable>
       </View>
 
+      {/* The recording preview: drag it to any corner, tap it to shrink it. */}
       {recorder.showsCamera && (
-        <View
-          style={[
-            styles.selfie,
-            { top: (Platform.OS === "ios" ? 24 : insets.top + 16) + SELFIE_TOP_OFFSET },
-          ]}
-        >
-          <SelfiePreview
-            cameraRef={recorder.cameraRef}
-            since={recorder.since}
-            onCameraReady={recorder.onCameraReady}
-            onMountError={recorder.onMountError}
-          />
-        </View>
+        <SelfiePreview
+          cameraRef={recorder.cameraRef}
+          since={recorder.since}
+          onCameraReady={recorder.onCameraReady}
+          onMountError={recorder.onMountError}
+          safeTop={insets.top}
+          safeBottom={insets.bottom}
+        />
       )}
     </View>
   );
@@ -544,10 +537,6 @@ const styles = StyleSheet.create({
   rangeLabel: {
     fontWeight: "400",
     color: "#8E8E93",
-  },
-  selfie: {
-    position: "absolute",
-    right: SELFIE_SIDE_INSET,
   },
   setPoint: {
     width: 36,
